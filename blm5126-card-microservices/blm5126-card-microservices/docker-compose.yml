@@ -1,0 +1,89 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  card-service:
+    build: ./card-service
+    environment:
+      - DB_PATH=/data/cards.db
+    volumes:
+      - card_data:/data
+
+  fraud-service:
+    build: ./fraud-service
+    environment:
+      - REDIS_HOST=redis
+    depends_on:
+      - redis
+
+  transaction-service:
+    build: ./transaction-service
+    environment:
+      - DB_PATH=/data/transactions.db
+      - CARD_SERVICE_URL=http://card-service:8000
+      - FRAUD_SERVICE_URL=http://fraud-service:8000
+      - RABBITMQ_HOST=rabbitmq
+    volumes:
+      - tx_data:/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      card-service:
+        condition: service_started
+      fraud-service:
+        condition: service_started
+
+  ledger-service:
+    build: ./ledger-service
+    environment:
+      - DB_PATH=/data/ledger.db
+      - RABBITMQ_HOST=rabbitmq
+    volumes:
+      - ledger_data:/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  notification-audit-service:
+    build: ./notification-audit-service
+    environment:
+      - DB_PATH=/data/audit.db
+      - RABBITMQ_HOST=rabbitmq
+    volumes:
+      - audit_data:/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  api-gateway:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./gateway/index.html:/usr/share/nginx/html/index.html:ro
+    depends_on:
+      - card-service
+      - fraud-service
+      - transaction-service
+      - ledger-service
+      - notification-audit-service
+
+volumes:
+  card_data:
+  tx_data:
+  ledger_data:
+  audit_data:

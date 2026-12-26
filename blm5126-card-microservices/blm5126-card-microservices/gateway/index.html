@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <title>Kredi Kartı Mikroservis Simülasyonu</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 12px; }
+    section { border: 1px solid #ccc; padding: 12px; margin-bottom: 16px; border-radius: 6px; }
+    input, button { margin: 4px; padding: 6px; }
+    pre { background: #f4f4f4; padding: 8px; overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <h2>BLM5126 - Kredi Kartı Finansal İşlem Simülasyonu</h2>
+
+  <section>
+    <h3>1. Kart Oluştur</h3>
+    <input id="holder" placeholder="Kart Sahibi" value="Ayse Yilmaz" />
+    <input id="limit" type="number" placeholder="Limit (TL)" value="30000" />
+    <button onclick="createCard()">Kart Oluştur</button>
+    <pre id="cardsOut"></pre>
+  </section>
+
+  <section>
+    <h3>2. Harcama / Provizyon Gönder</h3>
+    <input id="cardId" placeholder="card_id" />
+    <input id="merchant" placeholder="Üye İşyeri" value="Market A" />
+    <input id="amount" type="number" placeholder="Tutar (TL)" value="1250" />
+    <input id="idemKey" placeholder="Idempotency-Key" value="idem-1001" />
+    <button onclick="sendTx()">Provizyon Gönder</button>
+    <pre id="txOut"></pre>
+  </section>
+
+  <section>
+    <h3>3. Defter (Ekstre) ve Bildirim / Audit Kayıtları</h3>
+    <button onclick="refreshAll()">Tüm Kayıtları Yenile</button>
+    <pre id="ledgerOut"></pre>
+    <pre id="auditOut"></pre>
+  </section>
+
+  <script>
+    async function createCard() {
+      const r = await fetch('/api/cards/cards', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          holder_name: document.getElementById('holder').value,
+          credit_limit: Number(document.getElementById('limit').value)
+        })
+      });
+      const data = await r.json();
+      if (data.card_id) document.getElementById('cardId').value = data.card_id;
+      await refreshAll();
+    }
+
+    async function sendTx() {
+      const r = await fetch('/api/transactions/authorize', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': document.getElementById('idemKey').value
+        },
+        body: JSON.stringify({
+          card_id: document.getElementById('cardId').value,
+          merchant: document.getElementById('merchant').value,
+          amount: Number(document.getElementById('amount').value)
+        })
+      });
+      document.getElementById('txOut').textContent = JSON.stringify(await r.json(), null, 2);
+      await refreshAll();
+    }
+
+    async function refreshAll() {
+      const [cards, ledger, audit] = await Promise.all([
+        fetch('/api/cards/cards').then(r => r.json()),
+        fetch('/api/ledger/entries').then(r => r.json()),
+        fetch('/api/audit/logs').then(r => r.json())
+      ]);
+      document.getElementById('cardsOut').textContent = JSON.stringify(cards, null, 2);
+      document.getElementById('ledgerOut').textContent = 'LEDGER:\n' + JSON.stringify(ledger, null, 2);
+      document.getElementById('auditOut').textContent = 'AUDIT/BILDIRIM:\n' + JSON.stringify(audit, null, 2);
+    }
+    refreshAll();
+  </script>
+</body>
+</html>
