@@ -43,9 +43,11 @@ Bu testler GitHub Actions tarafından push ve pull request'lerde otomatik çalı
 
 ## Canlı sistem demosu
 
-Tarayıcı akışını ve beş servisin durumunu gösteren videolar:
+Türkçe açıklama panelleriyle mimariyi ve gerçek tarayıcı/API akışını gösteren güncel demo (MP4/WebM):
 
 - [Canlı demo (MP4)](sistem-canli-demo.mp4)
 - [Canlı demo (WebM)](sistem-canli-demo.webm)
+
+Video; beş servisin sağlık durumunu, isteğin Card/Fraud/Transaction servislerinden geçişini, Transactional Outbox metriklerini, RabbitMQ üzerinden Ledger/Audit kayıtlarını, idempotency replay'i ve fraud reddinde Saga limit telafisini gerçek istek/yanıtlarla anlatır.
 
 Mimari kararlar, container/sequence diagram'ları ve sınırlamalar için [proje raporuna](blm5126-card-microservices/blm5126-card-microservices/PROJE_RAPORU.md) ve [Outbox/Saga ADR'sine](blm5126-card-microservices/blm5126-card-microservices/docs/adr/0001-reliable-transaction-events.md) bakın.
