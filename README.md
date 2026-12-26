@@ -1,27 +1,51 @@
-# BLM5126
+# BLM5126 · İleri Yazılım Mimarisi
 
-## Canlı Sistem Demosu
+Kredi kartı finansal işlem simülasyonu, bağımsız mikroservisler ve asenkron olay işleme ile geliştirilmiştir.
 
-Mikroservislerin tarayıcı üzerinden uçtan uca kullanımını gösteren video:
+## Servisler
+
+- **Card Service** — kart ve limit rezervasyonları.
+- **Fraud Service** — Redis tabanlı hız ve yüksek tutar risk kontrolü.
+- **Transaction Service** — provizyon akışı, Saga telafisi ve Transactional Outbox.
+- **Ledger Service** — onaylı hareketlerin asenkron defteri.
+- **Notification/Audit Service** — transaction event'lerinin denetim izi.
+- **Nginx API Gateway** — tarayıcı ve API isteklerinin yönlendirilmesi.
+
+## Çalıştırma
+
+```bash
+cd blm5126-card-microservices
+docker compose up -d --build
+```
+
+Arayüz: `http://localhost:8080` · RabbitMQ yönetimi: `http://localhost:15672`
+
+## Mimari özellikler
+
+- İşlem sonucu ve event aynı veritabanı transaction'ında Outbox'a yazılır; RabbitMQ publisher confirms ve exponential backoff kayıp event riskini azaltır.
+- Fraud reddi veya servis kesintisinde limit telafisi Saga compensation tablosuna kalıcı görev olarak yazılır ve retry edilir; servis yeniden başladığında yarım kalmış `PROCESSING` işlemleri `FAILED` olarak işaretlenip güvenli telafiye alınır.
+- Idempotency key/payload eşleşmesi doğrulanır; aynı key ile farklı istek `409` döndürür. Kart rezervasyonları ve event tüketicileri duplicate teslimata dayanıklıdır.
+- Correlation ID servis çağrıları, event payload'ı ve JSON logları boyunca taşınır. `GET /api/transactions/metrics` temel işlem/outbox/telafi sayaçlarını; `GET /api/transactions/sagas/{tx_id}` telafi durumunu sunar.
+- RabbitMQ tüketicileri manual ack ve dead-letter queue kullanır. Hatalı event'ler sessizce kaybolmaz; DLQ'ya yönlendirilir.
+
+## Entegrasyon testi
+
+Çalışan Compose servislerine karşı uçtan uca senaryoları çalıştırır:
+
+```bash
+docker compose run --rm \
+  -v "$PWD/tests:/tests:ro" \
+  transaction-service python -m unittest discover -s /tests -v
+```
+
+Testler; Outbox atomicity/publisher confirm ve retry davranışını, saga compensation'ı; ayrıca beş servisin sağlık uç noktalarını, provizyon/idempotency akışını, eşzamanlı aynı-key isteklerini, Ledger/Audit yayılımını, fraud telafisini ve geçersiz tutar reddini kontrol eder.
+Bu testler GitHub Actions tarafından push ve pull request'lerde otomatik çalıştırılır.
+
+## Canlı sistem demosu
+
+Tarayıcı akışını ve beş servisin durumunu gösteren videolar:
 
 - [Canlı demo (MP4)](sistem-canli-demo.mp4)
 - [Canlı demo (WebM)](sistem-canli-demo.webm)
 
-Video, uygulama arayüzüyle gerçek tarayıcı etkileşimini ve API istek/yanıtlarını gösterir. Üst panelde istek girdisi, yanıt sonucu ve servis sağlık kontrolleri bulunur.
-
-Gösterilen beş mikroservis:
-
-- **Card Service** — kartı oluşturur ve harcama limitini rezerve eder.
-- **Fraud Service** — provizyonu risk kurallarına göre değerlendirir.
-- **Transaction Service** — provizyon isteğini koordine eder ve sonucu döndürür.
-- **Ledger Service** — RabbitMQ'dan gelen onaylı işlemi deftere yazar.
-- **Notification/Audit Service** — aynı olayı denetim kaydı olarak saklar.
-
-Demo akışı:
-
-1. Tarayıcıdan `http://localhost:8080` arayüzü açılır; beş servisin `/health` yanıtı doğrulanır.
-2. `Canli Demo Kullanici` adına `30000 TL` limitli kart oluşturulur; gerçek kart API yanıtı gösterilir.
-3. Bu kart için `Canli Demo Market` işyerinde `1250 TL` provizyon isteği gönderilir; kart ID ve `Idempotency-Key` dahil istek gövdesi ile gerçek yanıt gösterilir.
-4. `AUTHORIZED` işlem RabbitMQ üzerinden Ledger ve Audit servislerine iletilir; işleme ait iki kayıt sonuç panelinde gösterilir.
-
-Video testini Playwright ile Chromium tarayıcısında çalıştırdım. Beş sağlık uç noktası `HTTP 200` ve `status: ok` döndürdü; kart oluşturma, provizyon ve Ledger/Audit yayılımı doğrulandı.
+Mimari kararlar, container/sequence diagram'ları ve sınırlamalar için [proje raporuna](blm5126-card-microservices/blm5126-card-microservices/PROJE_RAPORU.md) ve [Outbox/Saga ADR'sine](blm5126-card-microservices/blm5126-card-microservices/docs/adr/0001-reliable-transaction-events.md) bakın.

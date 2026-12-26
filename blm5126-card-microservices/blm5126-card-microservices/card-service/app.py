@@ -1,11 +1,35 @@
+import json
+import logging
 import os
 import sqlite3
 import uuid
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
 
 app = FastAPI(title="card-service")
 DB_PATH = os.getenv("DB_PATH", "/data/cards.db")
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(message)s")
+logger = logging.getLogger("card-service")
+
+
+@app.middleware("http")
+async def correlation_middleware(request: Request, call_next):
+    correlation_id = request.headers.get("X-Correlation-ID") or str(uuid.uuid4())
+    response = await call_next(request)
+    response.headers["X-Correlation-ID"] = correlation_id
+    logger.info(
+        json.dumps(
+            {
+                "event": "http_request",
+                "service": "card-service",
+                "correlation_id": correlation_id,
+                "method": request.method,
+                "path": request.url.path,
+                "status": response.status_code,
+            }
+        )
+    )
+    return response
 
 
 def get_conn():
@@ -101,12 +125,18 @@ def set_status(card_id: str, status: str):
 @app.post("/internal/reserve")
 def reserve_limit(req: ReserveReq):
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         existing = conn.execute(
             "SELECT * FROM reservations WHERE idempotency_key = ?",
             (req.idempotency_key,),
         ).fetchone()
         if existing:
+            if existing["card_id"] != req.card_id or existing["amount"] != req.amount:
+                return {"approved": False, "reason": "IDEMPOTENCY_KEY_CONFLICT"}
             return {"approved": existing["status"] == "APPROVED", "reason": "IDEMPOTENT_REPLAY"}
+
+        if req.amount <= 0:
+            return {"approved": False, "reason": "INVALID_AMOUNT"}
 
         card = conn.execute("SELECT * FROM cards WHERE card_id = ?", (req.card_id,)).fetchone()
         if not card:
@@ -130,15 +160,22 @@ def reserve_limit(req: ReserveReq):
 @app.post("/internal/release")
 def release_limit(req: ReserveReq):
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         existing = conn.execute(
-            "SELECT * FROM reservations WHERE idempotency_key = ? AND status = 'APPROVED'",
+            "SELECT * FROM reservations WHERE idempotency_key = ?",
             (req.idempotency_key,),
         ).fetchone()
         if not existing:
-            return {"released": False}
+            return {"released": True, "reason": "NO_RESERVATION_TO_RELEASE"}
+        if existing["card_id"] != req.card_id or existing["amount"] != req.amount:
+            return {"released": False, "reason": "IDEMPOTENCY_KEY_CONFLICT"}
+        if existing["status"] == "RELEASED":
+            return {"released": True, "reason": "IDEMPOTENT_REPLAY"}
+        if existing["status"] != "APPROVED":
+            return {"released": False, "reason": "RESERVATION_NOT_APPROVED"}
         conn.execute(
             "UPDATE cards SET available_limit = ROUND(available_limit + ?, 2) WHERE card_id = ?",
-            (req.amount, req.card_id),
+            (existing["amount"], existing["card_id"]),
         )
         conn.execute(
             "UPDATE reservations SET status = 'RELEASED' WHERE idempotency_key = ?",

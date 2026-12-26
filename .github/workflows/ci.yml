@@ -1,0 +1,24 @@
+name: Architecture integration tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: blm5126-card-microservices/blm5126-card-microservices
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start services and wait for health checks
+        run: docker compose up -d --build --wait --wait-timeout 120
+      - name: Run unit and integration tests
+        run: |
+          docker compose run --rm \
+            -v "$PWD/tests:/tests:ro" \
+            transaction-service python -m unittest discover -s /tests -v
+      - name: Stop services
+        if: always()
+        run: docker compose down -v
