@@ -101,8 +101,8 @@ flowchart LR
     User --> UC6
     User --> UC7
     POS --> UC3
-    UC3 -. "<<include>>" .-> UC4
-    UC3 -. "<<include>>" .-> UC5
+    UC3 -. "include" .-> UC4
+    UC3 -. "include" .-> UC5
     Ops --> UC8
 ```
 
@@ -167,39 +167,50 @@ flowchart LR
     Audit --> AuditDB
 ```
 
-### 4.3 Provizyon sequence modeli
+### 4.3 Provizyon sequence modelleri
 
 ```mermaid
 sequenceDiagram
-    actor POS as Tarayıcı / POS
-    participant GW as API Gateway
+    actor POS as POS / Tarayıcı
+    participant GW as Gateway
     participant TX as Transaction Service
-    participant DB as Transaction DB + Outbox
     participant Card as Card Service
     participant Fraud as Fraud Service
-    participant MQ as RabbitMQ
-    participant Ledger as Ledger Service
-    participant Audit as Notification/Audit Service
+    participant DB as Transaction DB
 
-    POS->>GW: POST authorize + Idempotency-Key
-    GW->>TX: İstek + X-Correlation-ID
-    TX->>DB: PROCESSING kaydı / anahtar kontrolü
+    POS->>GW: Provizyon isteği ve idempotency key
+    GW->>TX: İstek ve correlation ID
+    TX->>DB: Anahtar kontrolü ve PROCESSING kaydı
     TX->>Card: Limit rezerve et
     Card-->>TX: Rezervasyon sonucu
-    TX->>Fraud: Tutar ve velocity kontrolü
-    Fraud-->>TX: APPROVE veya DECLINE
+    TX->>Fraud: Tutar ve hız kontrolü
+    Fraud-->>TX: Onay veya ret kararı
     alt Onay
-        TX->>DB: AUTHORIZED + outbox event (tek transaction)
-    else Fraud reddi / hata
+        TX->>DB: AUTHORIZED ve Outbox event birlikte kaydedilir
+    else Ret veya hata
         TX->>Card: Rezervasyonu serbest bırak
-        TX->>DB: Sonuç + event; gerekirse compensation işi
+        TX->>DB: Sonuç ve Outbox event kaydedilir
     end
     TX-->>POS: Provizyon sonucu
-    DB->>MQ: Outbox worker yayınlar; publisher confirm bekler
+```
+
+```mermaid
+sequenceDiagram
+    participant TX as Transaction Service
+    participant DB as Outbox DB
+    participant MQ as RabbitMQ
+    participant Ledger as Ledger Service
+    participant Audit as Audit Service
+
+    TX->>DB: İşlem durumu ve event atomik kaydedilir
+    loop Broker onayı alınana kadar retry
+        DB->>MQ: Kalıcı event yayınla
+        MQ-->>DB: Publisher confirm
+    end
     MQ-->>Ledger: TransactionAuthorized
     MQ-->>Audit: Transaction event
-    Ledger->>Ledger: tx_id unique ile idempotent kayıt
-    Audit->>Audit: event_type + tx_id unique ile idempotent kayıt
+    Ledger->>Ledger: tx_id unique, kaydet ve ACK
+    Audit->>Audit: event_type ve tx_id unique, kaydet ve ACK
 ```
 
 ### 4.4 Örnek API alışverişi
@@ -280,7 +291,7 @@ Otomatik testler beş `unittest` senaryosundan oluşur: HTTP servis sağlıklar�
 
 ### 5.3 Demo videosu
 
-Repo kökündeki [canlı demo (MP4)](../../sistem-canli-demo.mp4) ve [canlı demo (WebM)](../../sistem-canli-demo.webm) yaklaşık 34 saniyedir. Tarayıcıdaki gerçek istek/yanıtları, beş servisin sağlık görünümünü, onaylı işlemin Outbox → RabbitMQ → Ledger/Audit akışını, idempotency replay'i ve fraud reddinde Saga limit telafisini Türkçe açıklama panelleriyle gösterir. Yönergedeki beş dakika sınırının altındadır.
+Repo kökündeki [canlı demo (MP4)](../../sistem-canli-demo.mp4) ve [canlı demo (WebM)](../../sistem-canli-demo.webm) yaklaşık iki dakikadır. Genişletilmiş walkthrough, her adımda açıklama ve işlem süresini artırarak beş servisin rolünü, gerçek girdi/yanıtları, Outbox → RabbitMQ → Ledger/Audit akışını, idempotency replay'i ve fraud reddinde Saga limit telafisini takip etmeyi kolaylaştırır. Yönergedeki beş dakika sınırının altındadır.
 
 ## 6. Doğrulama ve değerlendirme
 
@@ -310,7 +321,7 @@ Testler yalnızca tekil mutlu yolu değil, mimarinin hedeflediği hata davranı�
 | Tasarım modeli (UML kullanılabilir) | Provizyon sequence diyagramı, Bölüm 4 |
 | Ayrıntılı mimari, bileşenler ve servisler | Bileşen kataloğu, dağıtım diyagramı ve tasarım kararları, Bölüm 4 |
 | Değerlendirme ve iyileştirme önerileri | Bölüm 6 ve 7 |
-| Kaynak kodu ve beş dakikayı geçmeyen işlev videosu | Repo kaynak kodu; yaklaşık 34 saniyelik MP4/WebM |
+| Kaynak kodu ve beş dakikayı geçmeyen işlev videosu | Repo kaynak kodu; yaklaşık iki dakikalık MP4/WebM |
 
 ## 7. Sınırlamalar ve iyileştirme önerileri
 

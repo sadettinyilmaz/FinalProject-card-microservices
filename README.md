@@ -48,6 +48,6 @@ Türkçe açıklama panelleriyle mimariyi ve gerçek tarayıcı/API akışını 
 - [Canlı demo (MP4)](sistem-canli-demo.mp4)
 - [Canlı demo (WebM)](sistem-canli-demo.webm)
 
-Video; beş servisin sağlık durumunu, isteğin Card/Fraud/Transaction servislerinden geçişini, Transactional Outbox metriklerini, RabbitMQ üzerinden Ledger/Audit kayıtlarını, idempotency replay'i ve fraud reddinde Saga limit telafisini gerçek istek/yanıtlarla anlatır.
+Video yaklaşık iki dakika sürer; beş servisin sağlık durumunu ve rollerini, gerçek provizyon girdisi/yanıtını, Transactional Outbox ve RabbitMQ üzerinden Ledger/Audit kayıtlarını, idempotency replay'i ve fraud reddinde Saga limit telafisini adım adım açıklar.
 
-Mimari kararlar, container/sequence diagram'ları ve sınırlamalar için [proje raporuna](blm5126-card-microservices/blm5126-card-microservices/PROJE_RAPORU.md) ve [Outbox/Saga ADR'sine](blm5126-card-microservices/blm5126-card-microservices/docs/adr/0001-reliable-transaction-events.md) bakın.
+Teslim için [Proje Raporu (PDF)](blm5126-card-microservices/blm5126-card-microservices/PROJE_RAPORU.pdf) veya düzenlenebilir [Markdown kaynağı](blm5126-card-microservices/blm5126-card-microservices/PROJE_RAPORU.md) kullanılabilir. Rapor; gereksinimleri, UML kullanım/sequence diyagramlarını, bileşen görünümünü, testleri ve sınırlamaları kapsar. Mimari kararlar için ayrıca [Outbox/Saga ADR'sine](blm5126-card-microservices/blm5126-card-microservices/docs/adr/0001-reliable-transaction-events.md) bakın.
